@@ -499,6 +499,7 @@ final class CaptureService {
         }
         if let timelineURL, FileManager.default.fileExists(atPath: timelineURL.path) { state.files.append(timelineURL) }
         if let streamer {
+            let reportURL = self.reportURL
             let localStatus = state.status
             state.finalizing = true
             state.status = "Finalizing receiver recording"
