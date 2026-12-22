@@ -39,7 +39,10 @@ pub enum Message {
         first_position: u64,
         last_position: u64,
     },
-    Stopped,
+    Stopped {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pcm_continuity_verified: Option<bool>,
+    },
     Error {
         message: String,
     },

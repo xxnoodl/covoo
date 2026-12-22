@@ -40,4 +40,18 @@ final class RecordingStorage {
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         disposable = nil
     }
+
+    /// Preserve a finalized take and return the new folder for its share URLs.
+    func retainForRecovery() throws -> URL? {
+        guard let folder = disposable else { return nil }
+        let files = FileManager.default
+        // Detach from normal cleanup even if moving into Documents fails.
+        disposable = nil
+        try files.removeItem(at: folder.appendingPathComponent(".covoo-temporary"))
+        let recovery = documents.appendingPathComponent("Recovery", isDirectory: true)
+        try files.createDirectory(at: recovery, withIntermediateDirectories: true)
+        let saved = recovery.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+        try files.moveItem(at: folder, to: saved)
+        return saved
+    }
 }

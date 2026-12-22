@@ -204,7 +204,7 @@ impl Recorder {
         self.frames += 1;
         Ok(())
     }
-    pub fn finish(mut self, metrics: &Metrics) -> io::Result<PathBuf> {
+    pub fn finish(mut self, metrics: &Metrics) -> io::Result<(PathBuf, bool)> {
         use std::io::Write;
         self.flush(true)?;
         self.timeline.flush()?;
@@ -268,7 +268,7 @@ impl Recorder {
         report["plugin_queue_drops"] = metrics.plugin_queue_drops.into();
         report["plugin_start_error"] = metrics.plugin_start_error.clone().into();
         fs::write(&self.report, serde_json::to_vec_pretty(&report)?)?;
-        Ok(self.report)
+        Ok((self.report, continuity))
     }
 }
 
@@ -276,7 +276,7 @@ pub fn record_worker(
     mut recorder: Recorder,
     receiver: mpsc::Receiver<AudioPacket>,
     metrics: Arc<Mutex<Metrics>>,
-) {
+) -> Option<bool> {
     let result = (|| -> io::Result<()> {
         loop {
             match receiver.recv_timeout(Duration::from_millis(5)) {
@@ -292,10 +292,14 @@ pub fn record_worker(
     }
     let snapshot = metrics.lock().unwrap().clone();
     match recorder.finish(&snapshot) {
-        Ok(path) => println!("Recording report: {}", path.display()),
+        Ok((path, continuity)) => {
+            println!("Recording report: {}", path.display());
+            Some(continuity)
+        }
         Err(error) => {
             eprintln!("Recording failed: {error}");
             metrics.lock().unwrap().error = Some(error.to_string());
+            None
         }
     }
 }
@@ -328,7 +332,7 @@ mod tests {
         }
     }
     fn result_and_cleanup(recorder: Recorder, metrics: Metrics) -> (serde_json::Value, Vec<f32>) {
-        let path = recorder.finish(&metrics).unwrap();
+        let (path, _) = recorder.finish(&metrics).unwrap();
         let report = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let samples = hound::WavReader::open(path.with_extension("wav"))
             .unwrap()

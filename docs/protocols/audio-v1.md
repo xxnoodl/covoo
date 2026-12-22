@@ -36,6 +36,14 @@ execution; negative software capture-age observations are excluded rather than
 reported as physical latency. Do not compare age estimates across callback modes
 as an acoustic latency measurement.
 
+After Stop, the TLS control response `stopped` may include
+`pcm_continuity_verified`. The receiver sends the archive report's continuity
+verdict after WAV finalization and report creation. An absent value from an
+older receiver leaves continuity unknown. A false value can accompany a
+successfully finalized WAV with missing samples. The iPhone also checks its
+take-level interruption, sender loss, and local frame count before discarding
+the phone copy. This result does not describe DAW playback.
+
 encode/decode use caller-owned storage and return explicit errors. decode
 validates the complete packet before mutating output; only frame-count samples
 are written. Slice conversions use unwrap only after exact size validation.

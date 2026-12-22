@@ -58,6 +58,11 @@ acceptance gates still apply before dependent work or milestone sign-off.
 
 ## Required acceptance tests, scheduled later
 
+- [ ] Archive confirmation and recovery copy. With updated phone and receiver
+  builds, compare a clean wired take and a mid-take USB outage. Check that a
+  confirmed clean take is disposable and an unconfirmed take can be shared
+  from the iPhone after Stop. Compare monitoring under the same settings.
+
 - [ ] Dashboard refresh: review the SwiftUI layout and pairing UI tests on
   macOS, then check the iPhone input meter and the VST editor inside Live.
   Include large text and Windows high contrast in the visual checks.

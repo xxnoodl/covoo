@@ -33,6 +33,7 @@ struct StreamState {
     var unconfirmedSentFrames: UInt64 = 0
     var segmentsStarted: UInt64 = 0
     var finalSegmentAcknowledged = false
+    var receiverContinuityVerified: Bool?
     var takeCompleted = false
 }
 
@@ -360,10 +361,10 @@ final class AudioStreamer {
         case "stopped":
             guard awaitingStopAcknowledgment else { throw WireFailure.invalid("Unexpected stop acknowledgment") }
             awaitingStopAcknowledgment = false
-            delivery.acknowledgeFinalSegment()
+            delivery.acknowledgeFinalSegment(continuityVerified: message["pcm_continuity_verified"] as? Bool)
             state.completedStreams += 1
             state.streaming = false
-            state.status = snapshot().takeCompleted ? "Connected; receiver recording saved" : "Connected; PC recording may have gaps"
+            state.status = snapshot().takeCompleted ? "Connected; receiver archive confirmed" : "Connected; PC archive incomplete or unconfirmed"
             udp?.cancel(); udp = nil; key = nil
             finishEnding(.success(snapshot()))
             publish()
@@ -552,6 +553,7 @@ final class AudioStreamer {
         snapshot.unconfirmedSentFrames = delivery.unconfirmedSentFrames
         snapshot.segmentsStarted = delivery.segmentsStarted
         snapshot.finalSegmentAcknowledged = delivery.finalSegmentAcknowledged
+        snapshot.receiverContinuityVerified = delivery.receiverContinuityVerified
         snapshot.takeCompleted = delivery.completed(senderDroppedFrames: snapshot.droppedFrames, sendErrors: snapshot.sendErrors)
         return snapshot
     }

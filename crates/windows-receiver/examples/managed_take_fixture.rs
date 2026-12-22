@@ -140,7 +140,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 last_position: limit * 240,
             },
         )?;
-        if !matches!(read_message(&mut tls)?, Message::Stopped) {
+        if !matches!(read_message(&mut tls)?, Message::Stopped { .. }) {
             return Err(io::Error::other("Fixture final ACK missing"));
         }
         Ok(())

@@ -11,6 +11,14 @@ final class PairingButtonsTests: XCTestCase {
     }
 
     @MainActor
+    private func openAdvanced(in app: XCUIApplication) {
+        let advanced = app.descendants(matching: .any)["dashboard.advanced"].firstMatch
+        reveal(advanced, in: app)
+        XCTAssertTrue(advanced.isHittable)
+        advanced.tap()
+    }
+
+    @MainActor
     private func setRemember(_ toggle: XCUIElement, to enabled: Bool, app: XCUIApplication) {
         let expected = enabled ? "1" : "0"
         if toggle.value as? String != expected {
@@ -44,6 +52,7 @@ final class PairingButtonsTests: XCTestCase {
     func testRememberTogglePersistsAndRemovalKeepsCurrentLink() {
         let app = XCUIApplication()
         app.launch()
+        openAdvanced(in: app)
         let remember = app.switches["pairing.remember"]
         let forget = app.buttons["pairing.forget"]
         reveal(forget, in: app)
@@ -54,6 +63,7 @@ final class PairingButtonsTests: XCTestCase {
         defer {
             app.terminate()
             app.launch()
+            openAdvanced(in: app)
             let cleanup = app.buttons["pairing.forget"]
             reveal(cleanup, in: app)
             if cleanup.waitForExistence(timeout: 5), cleanup.isHittable { cleanup.tap() }
@@ -69,15 +79,15 @@ final class PairingButtonsTests: XCTestCase {
         // If tapping Remember also fires Forget, nothing survives app restart.
         app.terminate()
         app.launch()
+        let status = app.staticTexts["receiver.status"]
+        reveal(status, in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.label.hasPrefix("Saved pairing loaded."), status.label)
+        openAdvanced(in: app)
         let restored = app.switches["pairing.remember"]
         reveal(restored, in: app)
         XCTAssertTrue(restored.waitForExistence(timeout: 10))
         XCTAssertEqual(restored.value as? String, "1")
-        let status = app.staticTexts["receiver.status"]
-        reveal(status, in: app, above: true)
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
-        XCTAssertTrue(status.label.hasPrefix("Saved pairing loaded."), status.label)
-        reveal(restored, in: app)
         setRemember(restored, to: false, app: app)
         XCTAssertEqual(restored.value as? String, "0")
         XCTAssertFalse((app.secureTextFields["pairing.link"].value as? String ?? "").isEmpty)

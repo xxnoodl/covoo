@@ -65,7 +65,7 @@ struct Active {
 }
 
 struct TakeWorkers {
-    archive: thread::JoinHandle<()>,
+    archive: thread::JoinHandle<Option<bool>>,
     metrics: Arc<Mutex<Metrics>>,
     output: Option<LiveSession>,
     monitor: Option<LiveSession>,
@@ -78,11 +78,11 @@ impl TakeWorkers {
             session.stats.ending.store(true, Ordering::Relaxed);
         }
     }
-    fn finish(self) {
+    fn finish(self) -> Option<bool> {
         if let Some(plugin) = &self._plugin {
             plugin.stop();
         }
-        let _ = self.archive.join();
+        let continuity = self.archive.join().ok().flatten();
         if let Some(output) = self.output {
             if let Err(error) = output.finish() {
                 self.metrics.lock().unwrap().error = Some(error.to_string());
@@ -93,6 +93,7 @@ impl TakeWorkers {
                 eprintln!("Dry monitor failed: {error}. Main route/archive results are separate.");
             }
         }
+        continuity
     }
 }
 
@@ -722,7 +723,7 @@ fn control(
                     registry.lock().unwrap().take();
                     let take = recording.take().unwrap();
                     let metrics = take.metrics.clone();
-                    take.finish();
+                    let pcm_continuity_verified = take.finish();
                     if let Some(error) = &metrics.lock().unwrap().error {
                         write_message(
                             &mut tls,
@@ -730,8 +731,20 @@ fn control(
                                 message: format!("Recorder error: {error}"),
                             },
                         )?;
+                    } else if let Some(continuity) = pcm_continuity_verified {
+                        write_message(
+                            &mut tls,
+                            &Message::Stopped {
+                                pcm_continuity_verified: Some(continuity),
+                            },
+                        )?;
                     } else {
-                        write_message(&mut tls, &Message::Stopped)?;
+                        write_message(
+                            &mut tls,
+                            &Message::Error {
+                                message: "Recorder did not confirm finalization".into(),
+                            },
+                        )?;
                     }
                 }
                 _ => {
@@ -750,7 +763,7 @@ fn control(
     registry.lock().unwrap().take();
     if let Some(take) = recording {
         take.ending();
-        take.finish();
+        let _ = take.finish();
     }
     result
 }

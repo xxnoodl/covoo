@@ -1,5 +1,19 @@
 # Recovery update
 
+## Archive confirmation
+
+The Stop acknowledgment now carries the finalized receiver archive's
+continuity verdict. The phone keeps the recovery copy when the verdict is
+missing or false, a take was interrupted, the sender reports loss, or the
+submitted frame count differs from the local recording. Recovery files move
+to covoo's Documents/Recovery folder after finalization for sharing.
+
+The Rust loopback test passes with both a clean take and a missing-tail take
+that still receives a successful stop acknowledgment. Swift regression
+coverage is written and awaits a macOS simulator run. A paired phone and
+receiver build, wired outage check, and physical monitoring comparison are
+still pending. See todo.md.
+
 ## Implementation summary
 
 - Take-level delivery ledger preserves interruption evidence after a later session

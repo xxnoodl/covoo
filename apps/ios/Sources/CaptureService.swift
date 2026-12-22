@@ -498,7 +498,7 @@ final class CaptureService {
             } catch { state.status += "; report failed: \(error.localizedDescription)" }
         }
         if let timelineURL, FileManager.default.fileExists(atPath: timelineURL.path) { state.files.append(timelineURL) }
-        if let streamer, let reportURL {
+        if let streamer {
             let localStatus = state.status
             state.finalizing = true
             state.status = "Finalizing receiver recording"
@@ -506,14 +506,20 @@ final class CaptureService {
             streamer.end { [weak self] result in
                 guard let self else { return }
                 self.worker.async {
+                    var archiveConfirmed = false
                     do {
+                        guard let reportURL else { throw CaptureFailure(message: "Local report is unavailable") }
                         guard var report = try JSONSerialization.jsonObject(with: Data(contentsOf: reportURL)) as? [String: Any] else {
                             throw CaptureFailure(message: "Invalid local report")
                         }
                         report["network_summary_pending"] = false
                         switch result {
                         case .success(let network):
-                            report["network_completed"] = network.takeCompleted
+                            let complete = network.takeCompleted && self.state.frames > 0
+                                && network.sentFrames == self.state.frames
+                            report["network_completed"] = complete
+                            report["network_receiver_pcm_continuity_verified"] = network.receiverContinuityVerified
+                                .map { $0 as Any } ?? NSNull()
                             report["network_final_session_acknowledged"] = network.finalSegmentAcknowledged
                             report["network_take_interrupted"] = network.takeInterrupted
                             report["network_segments_started"] = network.segmentsStarted
@@ -540,8 +546,9 @@ final class CaptureService {
                             }
                             if let rtt = network.rttMS { report["control_rtt_ms"] = rtt }
                             else { report["control_rtt_ms"] = NSNull() }
-                            self.state.status = localStatus + (network.takeCompleted
-                                ? "; receiver recording saved" : "; PC recording may be incomplete. See report.")
+                            self.state.status = localStatus + (complete
+                                ? "; receiver recording saved" : "; PC recording incomplete or unconfirmed")
+                            archiveConfirmed = complete
                         case .failure(let error):
                             report["network_completed"] = false
                             report["network_stop_error"] = error.localizedDescription
@@ -549,9 +556,16 @@ final class CaptureService {
                         }
                         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
                         try data.write(to: reportURL, options: .atomic)
-                    } catch { self.state.status = "Network report failed: \(error.localizedDescription)" }
+                    } catch {
+                        archiveConfirmed = false
+                        self.state.status = "Network report failed: \(error.localizedDescription)"
+                    }
                     self.state.finalizing = false
-                    self.discardUnsaved()
+                    if archiveConfirmed {
+                        self.discardUnsaved()
+                    } else if !self.keepLocal {
+                        self.retainRecoveryCopy()
+                    }
                     self.emit()
                 }
             }
@@ -569,6 +583,17 @@ final class CaptureService {
             state.status += "; temporary phone files discarded"
         } catch {
             state.status += "; temporary file cleanup failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func retainRecoveryCopy() {
+        do {
+            if let folder = try storage?.retainForRecovery() {
+                state.files = state.files.map { folder.appendingPathComponent($0.lastPathComponent) }
+                state.status += "; recovery files kept on iPhone"
+            }
+        } catch {
+            state.status += "; could not move recovery files: \(error.localizedDescription)"
         }
     }
 

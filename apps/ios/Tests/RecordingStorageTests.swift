@@ -3,6 +3,23 @@ import XCTest
 @testable import PhoneMic
 
 final class RecordingStorageTests: XCTestCase {
+    func testRetainedTakeSurvivesLaterTakeAndStorageRestart() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents")
+        let temporary = root.appendingPathComponent("Disposable")
+        let storage = try RecordingStorage(documents: documents, temporary: temporary)
+        let wav = try storage.begin(keep: false).appendingPathExtension("wav")
+        try Data([42]).write(to: wav)
+        let recovery = try XCTUnwrap(storage.retainForRecovery())
+        let saved = recovery.appendingPathComponent(wav.lastPathComponent)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wav.path))
+        _ = try storage.begin(keep: false)
+        try storage.discard()
+        _ = try RecordingStorage(documents: documents, temporary: temporary)
+        XCTAssertEqual(try Data(contentsOf: saved), Data([42]))
+    }
+
     func testDiscardAndRestartCleanupPreserveSavedAndUnownedFiles() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

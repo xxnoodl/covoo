@@ -168,7 +168,13 @@ fn smoke_inner(plugin: Option<&str>) -> io::Result<()> {
         let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
         let mut previous_id = None;
         let mut previous_key = None;
-        for (stream, rate) in [(0, 48_000), (1, 44_100), (2, 48_000), (3, 48_000)] {
+        for (stream, rate) in [
+            (0, 48_000),
+            (1, 44_100),
+            (2, 48_000),
+            (3, 48_000),
+            (4, 48_000),
+        ] {
             if stream == 1 {
                 tls.sock.shutdown(std::net::Shutdown::Both)?;
                 let deadline = std::time::Instant::now() + Duration::from_secs(2);
@@ -260,15 +266,21 @@ fn smoke_inner(plugin: Option<&str>) -> io::Result<()> {
             udp.send_to(&forged_duplicate, target)?;
             write_message(&mut tls, &Message::Ping { id: 9 })?;
             assert!(matches!(read_message(&mut tls)?, Message::Pong { id: 9 }));
+            // The last offered packet in stream 4 never reaches the receiver.
+            let offered = count as u64 + u64::from(stream == 4);
+            let continuous = stream < 3;
             write_message(
                 &mut tls,
                 &Message::Stop {
-                    packets: count as u64,
+                    packets: offered,
                     first_position: 0,
-                    last_position: count as u64 * 240,
+                    last_position: offered * 240,
                 },
             )?;
-            assert!(matches!(read_message(&mut tls)?, Message::Stopped));
+            assert!(matches!(
+                read_message(&mut tls)?,
+                Message::Stopped { pcm_continuity_verified: Some(value) } if value == continuous
+            ));
             let base = directory.join(format!("covoo-{id:016x}"));
             let mut wav =
                 hound::WavReader::open(base.with_extension("wav")).map_err(io::Error::other)?;
@@ -287,8 +299,8 @@ fn smoke_inner(plugin: Option<&str>) -> io::Result<()> {
             }
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(base.with_extension("json"))?)?;
-            assert_eq!(report["packets_not_written"], u64::from(stream == 3));
-            assert_eq!(report["pcm_continuity_verified"], stream != 3);
+            assert_eq!(report["packets_not_written"], u64::from(!continuous));
+            assert_eq!(report["pcm_continuity_verified"], continuous);
             assert!(report["monitor_start_error"].is_string());
             if plugin.is_some() {
                 assert!(report["plugin_start_error"].is_null(), "{report}");
@@ -331,7 +343,7 @@ fn smoke_inner(plugin: Option<&str>) -> io::Result<()> {
             );
             assert_eq!(
                 report["out_of_order_packets"],
-                if stream == 2 {
+                if stream == 2 || stream == 4 {
                     2
                 } else if stream == 3 {
                     1
