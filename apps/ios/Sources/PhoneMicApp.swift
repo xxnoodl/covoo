@@ -117,6 +117,7 @@ private struct AdvancedView: View {
     @ObservedObject var capture: CaptureModel
     @ObservedObject var discovery: ReceiverDiscovery
     @Binding var appearance: String
+    @FocusState private var pairingLinkFocused: Bool
 
     var body: some View {
         List {
@@ -132,6 +133,11 @@ private struct AdvancedView: View {
                     .accessibilityIdentifier("pairing.link")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($pairingLinkFocused)
+                    .submitLabel(.done)
+                    .onSubmit { pairingLinkFocused = false }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { _ in pairingLinkFocused = true })
                     .disabled(capture.state.recording || capture.requesting)
                 Toggle("Remember receiver", isOn: Binding(
                     get: { capture.receiverRemembered },

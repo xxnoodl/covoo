@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 final class PairingButtonsTests: XCTestCase {
@@ -72,7 +73,8 @@ final class PairingButtonsTests: XCTestCase {
         let link = "covoo://pair?host=127.0.0.1&port=43110&fp=\(String(repeating: "01", count: 32))&token=\(String(repeating: "02", count: 32))"
         let field = app.secureTextFields["pairing.link"]
         reveal(field, in: app, above: true)
-        field.tap()
+        // Tap inside the editable text area after revealing the List row.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
         field.typeText(link + "\n")
         setRemember(remember, to: true, app: app)
         XCTAssertEqual(remember.value as? String, "1")
