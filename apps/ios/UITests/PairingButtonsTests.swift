@@ -2,6 +2,15 @@ import XCTest
 
 final class PairingButtonsTests: XCTestCase {
     @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, above: Bool = false) {
+        for _ in 0..<4 {
+            if element.exists, element.isHittable { return }
+            if above { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
+        }
+    }
+
+    @MainActor
     private func setRemember(_ toggle: XCUIElement, to enabled: Bool, app: XCUIApplication) {
         let expected = enabled ? "1" : "0"
         if toggle.value as? String != expected {
@@ -21,6 +30,7 @@ final class PairingButtonsTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let scan = app.buttons["pairing.scan"]
+        reveal(scan, in: app)
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()
         let cancel = app.buttons["Cancel"]
@@ -36,6 +46,7 @@ final class PairingButtonsTests: XCTestCase {
         app.launch()
         let remember = app.switches["pairing.remember"]
         let forget = app.buttons["pairing.forget"]
+        reveal(forget, in: app)
         XCTAssertTrue(remember.waitForExistence(timeout: 10))
         XCTAssertTrue(forget.exists)
         // Remove any pairing left by a prior simulator run. Never connect/capture.
@@ -44,11 +55,13 @@ final class PairingButtonsTests: XCTestCase {
             app.terminate()
             app.launch()
             let cleanup = app.buttons["pairing.forget"]
+            reveal(cleanup, in: app)
             if cleanup.waitForExistence(timeout: 5), cleanup.isHittable { cleanup.tap() }
             app.terminate()
         }
         let link = "covoo://pair?host=127.0.0.1&port=43110&fp=\(String(repeating: "01", count: 32))&token=\(String(repeating: "02", count: 32))"
         let field = app.secureTextFields["pairing.link"]
+        reveal(field, in: app, above: true)
         field.tap()
         field.typeText(link + "\n")
         setRemember(remember, to: true, app: app)
@@ -57,19 +70,22 @@ final class PairingButtonsTests: XCTestCase {
         app.terminate()
         app.launch()
         let restored = app.switches["pairing.remember"]
+        reveal(restored, in: app)
         XCTAssertTrue(restored.waitForExistence(timeout: 10))
         XCTAssertEqual(restored.value as? String, "1")
         let status = app.staticTexts["receiver.status"]
-        for _ in 0..<4 where !status.exists { app.swipeUp() }
+        reveal(status, in: app, above: true)
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         XCTAssertTrue(status.label.hasPrefix("Saved pairing loaded."), status.label)
-        app.swipeDown()
+        reveal(restored, in: app)
         setRemember(restored, to: false, app: app)
         XCTAssertEqual(restored.value as? String, "0")
         XCTAssertFalse((app.secureTextFields["pairing.link"].value as? String ?? "").isEmpty)
         setRemember(restored, to: true, app: app)
         XCTAssertEqual(restored.value as? String, "1")
-        app.buttons["pairing.forget"].tap()
+        let restoredForget = app.buttons["pairing.forget"]
+        reveal(restoredForget, in: app)
+        restoredForget.tap()
         app.terminate()
         app.launch()
         let finalStatus = app.staticTexts["receiver.status"]

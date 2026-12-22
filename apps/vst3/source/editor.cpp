@@ -14,6 +14,36 @@ namespace {
 const Steinberg::ViewRect viewRect(0, 0, 680, 620);
 const char editorAnchor = 0;
 unsigned openViews = 0; // Editor lifetime is confined to the host UI thread.
+constexpr COLORREF headerColor = RGB(229, 244, 241);
+constexpr COLORREF panelColor = RGB(239, 245, 244);
+bool highContrast() {
+    HIGHCONTRASTW settings{};
+    settings.cbSize = sizeof(settings);
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, settings.cbSize, &settings, 0) &&
+        (settings.dwFlags & HCF_HIGHCONTRASTON);
+}
+void paintSurface(HWND window) {
+    PAINTSTRUCT paint{};
+    const auto dc = BeginPaint(window, &paint);
+    RECT bounds{};
+    GetClientRect(window, &bounds);
+    FillRect(dc, &bounds, GetSysColorBrush(COLOR_WINDOW));
+    if (!highContrast()) {
+        const RECT header{0, 0, 680, 66};
+        const RECT accent{0, 0, 5, 66};
+        const RECT pairing{16, 196, 366, 579};
+        const RECT activity{378, 196, 664, 579};
+        const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc, headerColor);
+        FillRect(dc, &header, brush);
+        SetDCBrushColor(dc, RGB(20, 112, 104));
+        FillRect(dc, &accent, brush);
+        SetDCBrushColor(dc, panelColor);
+        FillRect(dc, &pairing, brush);
+        FillRect(dc, &activity, brush);
+    }
+    EndPaint(window, &paint);
+}
 std::wstring widen(const std::string& text) { return {text.begin(), text.end()}; }
 std::string read(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary);
@@ -65,26 +95,31 @@ Steinberg::tresult PLUGIN_API Editor::attached(void* parent, Steinberg::FIDStrin
         reinterpret_cast<LPCWSTR>(&editorAnchor), &module_);
     description.lpfnWndProc = windowProc; description.hInstance = module_;
     description.lpszClassName = L"CovooVstEditor";
-    description.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     description.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     RegisterClassW(&description);
-    window_ = CreateWindowExW(0, description.lpszClassName, L"covoo", WS_CHILD | WS_VISIBLE,
+    window_ = CreateWindowExW(0, description.lpszClassName, L"covoo", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
         0, 0, 680, 620, static_cast<HWND>(parent), nullptr, description.hInstance, this);
     if (!window_) return Steinberg::kResultFalse;
     ++openViews;
     systemWindow = parent;
-    control(window_, L"STATIC", L"covoo  /  Phone microphone", 0, 20, 16, 620, 28);
-    control(window_, L"STATIC", L"First time: choose your PC connection, then Start. Scan here from the phone app.", 0, 20, 48, 640, 35);
-    interfaces_ = control(window_, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 20, 88, 470, 160, 101);
-    control(window_, L"BUTTON", L"Refresh", BS_PUSHBUTTON, 505, 88, 130, 28, 102);
-    control(window_, L"BUTTON", L"Start", BS_PUSHBUTTON, 20, 130, 100, 30, 103);
-    control(window_, L"BUTTON", L"Stop", BS_PUSHBUTTON, 130, 130, 100, 30, 104);
-    control(window_, L"BUTTON", L"Recordings", BS_PUSHBUTTON, 245, 130, 125, 30, 105);
-    control(window_, L"BUTTON", L"Reset pairing", BS_PUSHBUTTON, 385, 130, 125, 30, 106);
-    control(window_, L"STATIC", L"On your phone: Scan QR code, Remember receiver, Connect, then Stream to PC.\nNo MIDI notes needed. Put effects after covoo on this track.", 0, 20, 178, 640, 40);
-    image_ = control(window_, L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 20, 230, 330, 330);
-    status_ = control(window_, L"EDIT", L"Waiting for the source to activate…", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 365, 230, 290, 330);
-    control(window_, L"STATIC", L"Save this Live project to remember this receiver. Closing this window keeps audio running.", 0, 20, 577, 640, 30);
+    const auto title = control(window_, L"STATIC", L"covoo", 0, 20, 8, 180, 31);
+    titleFont_ = CreateFontW(-25, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    if (titleFont_) SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(titleFont_), TRUE);
+    control(window_, L"STATIC", L"Phone microphone", 0, 21, 41, 240, 18);
+    control(window_, L"STATIC", L"Network interface", 0, 20, 79, 220, 20);
+    interfaces_ = control(window_, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 20, 102, 500, 160, 101);
+    control(window_, L"BUTTON", L"Refresh", BS_PUSHBUTTON | WS_TABSTOP, 532, 101, 128, 28, 102);
+    control(window_, L"BUTTON", L"Start", BS_DEFPUSHBUTTON | WS_TABSTOP, 20, 145, 100, 32, 103);
+    control(window_, L"BUTTON", L"Stop", BS_PUSHBUTTON | WS_TABSTOP, 130, 145, 100, 32, 104);
+    control(window_, L"BUTTON", L"Recordings", BS_PUSHBUTTON | WS_TABSTOP, 240, 145, 126, 32, 105);
+    control(window_, L"BUTTON", L"Reset pairing", BS_PUSHBUTTON | WS_TABSTOP, 532, 145, 128, 32, 106);
+    control(window_, L"STATIC", L"Pair your iPhone", 0, 26, 207, 330, 20);
+    image_ = control(window_, L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, 26, 230, 330, 330);
+    control(window_, L"STATIC", L"Receiver activity", 0, 390, 207, 250, 20);
+    status_ = control(window_, L"EDIT", L"Waiting for the source to activate", ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, 390, 230, 262, 330);
+    control(window_, L"STATIC", L"On iPhone, scan the QR code, connect, then tap Stream to PC.", 0, 20, 581, 640, 18);
+    control(window_, L"STATIC", L"Save the Live project to remember this receiver.", 0, 20, 600, 640, 18);
     enumerate(interfaces_, controller_.receiverAddress);
     SetTimer(window_, 1, 500, nullptr);
     update();
@@ -96,6 +131,7 @@ Steinberg::tresult PLUGIN_API Editor::removed() {
         if (--openViews == 0) UnregisterClassW(L"CovooVstEditor", module_);
     }
     if (bitmap_) { DeleteObject(bitmap_); bitmap_ = nullptr; }
+    if (titleFont_) { DeleteObject(titleFont_); titleFont_ = nullptr; }
     systemWindow = nullptr;
     return Steinberg::kResultOk;
 }
@@ -162,6 +198,24 @@ LRESULT CALLBACK Editor::windowProc(HWND window, UINT message, WPARAM wparam, LP
     if (self) {
         // No exception may escape a Windows message dispatch into the DAW.
         try {
+            if (message == WM_PAINT) { paintSurface(window); return 0; }
+            if (message == WM_CTLCOLORSTATIC && reinterpret_cast<HWND>(lparam) != self->status_) {
+                const auto dc = reinterpret_cast<HDC>(wparam);
+                RECT child{};
+                GetWindowRect(reinterpret_cast<HWND>(lparam), &child);
+                POINT origin{child.left, child.top};
+                ScreenToClient(window, &origin);
+                auto background = GetSysColor(COLOR_WINDOW);
+                if (!highContrast()) {
+                    if (origin.y < 66) background = headerColor;
+                    else if (origin.y >= 196 && origin.y < 579) background = panelColor;
+                }
+                SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+                SetBkColor(dc, background);
+                SetDCBrushColor(dc, background);
+                return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
+            }
+            if (message == WM_SETTINGCHANGE || message == WM_SYSCOLORCHANGE) InvalidateRect(window, nullptr, TRUE);
             if (message == WM_TIMER) { self->update(); return 0; }
             if (message == WM_COMMAND && HIWORD(wparam) == BN_CLICKED) { self->command(LOWORD(wparam)); return 0; }
         } catch (...) { if (self->status_) SetWindowTextW(self->status_, L"Connection control failed. Stop and reopen this view."); }

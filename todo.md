@@ -58,6 +58,10 @@ acceptance gates still apply before dependent work or milestone sign-off.
 
 ## Required acceptance tests, scheduled later
 
+- [ ] Dashboard refresh: review the SwiftUI layout and pairing UI tests on
+  macOS, then check the iPhone input meter and the VST editor inside Live.
+  Include large text and Windows high contrast in the visual checks.
+
 - [x] December 22 cable-only Ableton check and fresh take after USB unplug/replug
   between takes. The phone reconnected automatically after the user pressed
   Start in the Ableton plug-in.

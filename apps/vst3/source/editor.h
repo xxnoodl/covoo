@@ -19,6 +19,7 @@ private:
     Controller& controller_;
     HWND window_ = nullptr, interfaces_ = nullptr, status_ = nullptr, image_ = nullptr;
     HBITMAP bitmap_ = nullptr;
+    HFONT titleFont_ = nullptr;
     std::string imageInstance_;
     HINSTANCE module_ = nullptr;
 };

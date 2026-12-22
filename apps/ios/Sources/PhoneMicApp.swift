@@ -9,18 +9,73 @@ struct PhoneMicApp: App {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "covoo"
     }
 
+    private var accent: Color {
+        Color(uiColor: .systemTeal)
+    }
+
+    private var peakLabel: String {
+        guard capture.state.recording, capture.state.frames > 0 else { return "No live input" }
+        return String(format: "%.1f dBFS peak", capture.state.peakDB)
+    }
+
+    private var meterLevel: Double {
+        guard capture.state.recording, capture.state.frames > 0 else { return 0 }
+        return min(1, max(0, (Double(capture.state.peakDB) + 60) / 60))
+    }
+
     var body: some Scene {
         WindowGroup {
             NavigationStack {
                 List {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("Input level", systemImage: "waveform")
+                                .font(.headline)
+                            ProgressView(value: meterLevel)
+                                .tint(capture.state.peakDB >= -1 ? .orange : accent)
+                                .accessibilityLabel("Peak input level")
+                                .accessibilityValue(peakLabel)
+                            Text(peakLabel)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            Text(capture.state.status)
+                                .font(.subheadline)
+                        }
+                        .padding(.vertical, 8)
+                        .listRowBackground(accent.opacity(0.10))
+                        if capture.state.recording {
+                            Button("Stop recording", role: .destructive) { capture.stop() }
+                                .buttonStyle(.borderless)
+                        } else {
+                            Button("Stream to PC") { capture.start(streamToPC: true) }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(capture.requesting || !capture.streamState.connected)
+                            Button("Record microphone") { capture.start() }
+                                .buttonStyle(.borderless)
+                                .disabled(capture.requesting)
+                        }
+                    }
                     Section("Windows receiver") {
+                        HStack {
+                            Image(systemName: capture.streamState.connected ? "checkmark.circle.fill" : "circle.dotted")
+                                .foregroundStyle(capture.streamState.connected ? accent : Color.secondary)
+                                .accessibilityHidden(true)
+                            Text(capture.streamState.status)
+                                .accessibilityIdentifier("receiver.status")
+                        }
+                        if capture.streamState.connected {
+                            Button("Disconnect") { capture.disconnectReceiver() }
+                                .buttonStyle(.borderless)
+                                .disabled(capture.state.recording || capture.requesting)
+                        } else {
+                            Button("Connect") { capture.connectReceiver() }
+                                .buttonStyle(.borderless)
+                                .disabled(capture.state.recording || capture.requesting)
+                        }
                         Button("Scan QR code") { scanning = true }
                             .buttonStyle(.borderless)
                             .accessibilityIdentifier("pairing.scan")
                             .disabled(capture.state.recording || capture.requesting)
-                        Button("Find receivers") { discovery.start() }
-                        Text(discovery.status).font(.caption)
-                        ForEach(discovery.names, id: \.self) { Text($0) }
                         SecureField("Pairing link from receiver", text: $capture.pairingLink)
                             .accessibilityIdentifier("pairing.link")
                             .textInputAutocapitalization(.never)
@@ -41,48 +96,40 @@ struct PhoneMicApp: App {
                             .buttonStyle(.borderless)
                             .accessibilityIdentifier("pairing.forget")
                             .disabled(capture.state.recording || capture.requesting)
-                        Toggle("Packet protection", isOn: $capture.packetProtection)
-                            .disabled(capture.streamState.connected || capture.state.recording || capture.requesting)
-                        Text("Sends a backup copy to reduce brief audio gaps. Uses about twice the network traffic. Choose before connecting.").font(.caption)
-                        Toggle("Low latency", isOn: $capture.lowLatency)
-                            .disabled(capture.streamState.connected || capture.state.recording || capture.requesting)
-                        Text("Experimental. Use with the fast PC receiver. May increase battery use or audio dropouts.").font(.caption)
-                        if capture.streamState.connected {
-                            Button("Disconnect") { capture.disconnectReceiver() }
-                                .disabled(capture.state.recording || capture.requesting)
-                        } else {
-                            Button("Connect") { capture.connectReceiver() }
-                                .disabled(capture.state.recording || capture.requesting)
+                        DisclosureGroup("Receiver options") {
+                            Button("Find receivers") { discovery.start() }
+                                .buttonStyle(.borderless)
+                            Text(discovery.status).font(.caption)
+                            ForEach(discovery.names, id: \.self) { Text($0) }
+                            Toggle("Packet protection", isOn: $capture.packetProtection)
+                                .disabled(capture.streamState.connected || capture.state.recording || capture.requesting)
+                            Text("Sends a backup copy to reduce brief audio gaps. Uses about twice the network traffic. Choose before connecting.").font(.caption)
+                            Toggle("Low latency", isOn: $capture.lowLatency)
+                                .disabled(capture.streamState.connected || capture.state.recording || capture.requesting)
+                            Text("Experimental. Use with the fast PC receiver. May increase battery use or audio dropouts.").font(.caption)
                         }
-                        Text(capture.streamState.status)
-                            .accessibilityIdentifier("receiver.status")
-                        LabeledContent("Receiver", value: capture.streamState.receiver)
-                        LabeledContent("Transport", value: capture.streamState.transport)
-                        LabeledContent("Control path", value: capture.streamState.controlPath)
-                        LabeledContent("Last audio path", value: capture.streamState.audioPath)
-                        Text("OS-reported interfaces. A wired label alone does not verify USB transport.").font(.caption)
-                        LabeledContent("Session", value: String(format: "%.0f s", capture.streamState.sessionSeconds))
-                        LabeledContent("Control RTT", value: capture.streamState.rttMS.map { String(format: "%.2f ms", $0) } ?? "Not measured")
-                        LabeledContent("Sent packets", value: "\(capture.streamState.packets)")
-                        LabeledContent("Backup packets", value: "\(capture.streamState.redundantPackets)")
-                        LabeledContent("Skipped backups", value: "\(capture.streamState.skippedCopies)")
-                        LabeledContent("Network queue drops", value: "\(capture.streamState.droppedFrames) frames")
-                        LabeledContent("Send errors", value: "\(capture.streamState.sendErrors)")
-                        LabeledContent("Reconnects", value: "\(capture.streamState.reconnects)")
                     }
-                    Section("Local recording") {
-                        Text(capture.state.status)
+                    Section("Connection details") {
+                        DisclosureGroup("Network diagnostics") {
+                            LabeledContent("Receiver", value: capture.streamState.receiver)
+                            LabeledContent("Transport", value: capture.streamState.transport)
+                            LabeledContent("Control path", value: capture.streamState.controlPath)
+                            LabeledContent("Last audio path", value: capture.streamState.audioPath)
+                            Text("OS-reported interfaces. A wired label alone does not verify USB transport.").font(.caption)
+                            LabeledContent("Session", value: String(format: "%.0f s", capture.streamState.sessionSeconds))
+                            LabeledContent("Control RTT", value: capture.streamState.rttMS.map { String(format: "%.2f ms", $0) } ?? "Not measured")
+                            LabeledContent("Sent packets", value: "\(capture.streamState.packets)")
+                            LabeledContent("Backup packets", value: "\(capture.streamState.redundantPackets)")
+                            LabeledContent("Skipped backups", value: "\(capture.streamState.skippedCopies)")
+                            LabeledContent("Network queue drops", value: "\(capture.streamState.droppedFrames) frames")
+                            LabeledContent("Send errors", value: "\(capture.streamState.sendErrors)")
+                            LabeledContent("Reconnects", value: "\(capture.streamState.reconnects)")
+                        }
+                    }
+                    Section("Recordings") {
                         Toggle("Save", isOn: $capture.keepRecordingOnPhone)
                             .disabled(capture.state.recording || capture.requesting)
                         Text("Streaming takes are discarded from this phone after stopping unless enabled. PC and DAW copies are separate. Local-only recordings are kept.").font(.caption)
-                        if capture.state.recording {
-                            Button("Stop recording") { capture.stop() }
-                        } else {
-                            Button("Record microphone") { capture.start() }
-                                .disabled(capture.requesting)
-                            Button("Stream to PC") { capture.start(streamToPC: true) }
-                                .disabled(capture.requesting || !capture.streamState.connected)
-                        }
                         if !capture.state.files.isEmpty {
                             ShareLink(items: capture.state.files) { Text("Share recording and report") }
                                 .disabled(capture.requesting)
@@ -133,7 +180,10 @@ struct PhoneMicApp: App {
                         LabeledContent("iOS", value: ProcessInfo.processInfo.operatingSystemVersionString)
                     }
                 }
+                .listStyle(.insetGrouped)
+                .tint(accent)
                 .navigationTitle(productName)
+                .navigationBarTitleDisplayMode(.inline)
                 .onOpenURL { capture.acceptPairingURL($0) }
                 .sheet(isPresented: $scanning) { PairingScanner { capture.acceptPairingURL($0) } }
             }
