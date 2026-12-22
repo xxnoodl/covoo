@@ -58,12 +58,28 @@ acceptance gates still apply before dependent work or milestone sign-off.
 
 ## Required acceptance tests, scheduled later
 
+- [x] December 22 cable-only Ableton check and fresh take after USB unplug/replug
+  between takes. The phone reconnected automatically after the user pressed
+  Start in the Ableton plug-in.
+  See docs/milestones/M4.md.
+- [ ] Prioritize repeatable wired startup and reconnect on the current setup.
+  Capture plug-in status, receiver process and listener, and USB address after
+  replug and before pressing Start. Determine whether the managed receiver
+  exited or lost its binding. Timing, PCM comparison and mid-take recovery
+  remain open for this setup.
+
+- [x] User confirms installed November 18 IPA: About 0.1.0/build 2, Remember
+  toggle retained after app reopen, Live connection/meter/monitoring and short
+  Post FX reverb recording/playback all pass. Meaning of device toggles was
+  clarified afterward; no repeated cold-start or workaround-free acceptance
+  inferred. See docs/testing/results/ios-2026-11-18.md.
+
 - [x] November 18 updated iOS source: macOS simulator/device builds, all 12 unit
   tests and both UI tests passed at c1c5df8. Unsigned IPA downloaded and inspected;
   see docs/testing/results/ios-2026-11-18.md. No signed-device acceptance.
-- [ ] Correct iOS version propagation: generated IPA reports 1.0/build 1 despite
-  project.yml requesting 0.1.0/build 2. Use recorded run/revision/hash to identify
-  the November 18 artifact; older build-2 instructions do not identify it.
+- [x] Correct iOS version propagation: 663cac2 explicitly binds generated plist
+  versions to build settings; packaging rejects mismatches. All CI jobs passed
+  in run 44317779420. Downloaded IPA confirms 0.1.0/build 2; no device acceptance.
 
 - [x] November 16 integrated Live workflow: in response to the post-effect
   recording and saved-project reopen checklist, user confirms everything works.
@@ -81,6 +97,10 @@ acceptance gates still apply before dependent work or milestone sign-off.
   reconnect. Check new detailed host state if silent. Worker recovery fix and
   automated regression are implemented; initial zero-clock startup and current
   USB reliability remain unresolved. See docs/milestones/vst3-recovery-update.md.
+  Run the [pinned Wi-Fi startup batch](docs/testing/vst3-startup-batch.md) first.
+  It covers five cold starts and three project reopens with evidence capture.
+  December 22: the pinned VST3 bundle is installed and hash-verified, with the
+  previous bundle backed up. All eight physical attempts remain pending.
 
 - [ ] Current user report: wired recording is not working; recent VST attempts
   are over Wi-Fi. Diagnose current explicit interface binding, phone destination
@@ -339,6 +359,13 @@ acceptance gates still apply before dependent work or milestone sign-off.
   after a second Start and with a deleted run folder; check All recordings and
   button layout. Playback/playlist remains deferred.
 - [ ] Native WaveRT endpoint, restricted feeder, build-only WDK CI and installer rollback.
+  Build/feeder proposal is docs/decisions/0012-native-build-and-feeder.md;
+  EWDK 28000.2526 is the isolated candidate. The ISO matches the recorded size
+  and contains the expected x64 kernel build layout. Local SHA-256 and
+  observed tool versions are in docs/milestones/ewdk-acquisition.md.
+  December 22 read-only inventory still finds no kernel build layout in the
+  checked SDK root. Toolchain and feeder identity/deployment prerequisites remain
+  open; see docs/milestones/native-readiness-2026-11-19.md. Nothing installed.
 - [ ] Remaining desktop metrics and installation acceptance. Per-user packaging,
   native launcher, CPU/memory observations and isolated setup checks are implemented
   and locally automated-verified. Receiver RTT and phone format/route telemetry
