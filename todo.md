@@ -63,9 +63,12 @@ acceptance gates still apply before dependent work or milestone sign-off.
   confirmed clean take is disposable and an unconfirmed take can be shared
   from the iPhone after Stop. Compare monitoring under the same settings.
 
-- [ ] Dashboard refresh: review the SwiftUI layout and pairing UI tests on
-  macOS, then check the iPhone input meter and the VST editor inside Live.
-  Include large text and Windows high contrast in the visual checks.
+- [x] iPhone build 5: Codemagic device and simulator builds and all 16
+  simulator tests passed. Verified the IPA icon and hash. User confirmed
+  installation. See docs/testing/results/ios-2026-12-22.md.
+- [ ] Dashboard visual review: check the Home Screen icon, iPhone meter,
+  light and dark themes, large text, and the VST editor in Live with Windows
+  high contrast.
 
 - [x] December 22 cable-only Ableton check and fresh take after USB unplug/replug
   between takes. The phone reconnected automatically after the user pressed
